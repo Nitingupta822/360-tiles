@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>360° Room Tile Visualizer & GitHub QR Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overscroll-behavior-y: none;
+    }
+
+    #pano-viewport {
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    #pano-viewport:active,
+    #pano-viewport.dragging {
+      cursor: grabbing;
+    }
+
+    /* Subtle scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-amber-400 selection:text-slate-950">
+
+  <!-- Header / Navigation Bar -->
+  <header class="border-b border-slate-800/90 bg-slate-900/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300 via-amber-500 to-sky-500 flex items-center justify-center text-slate-950 font-bold shadow-lg shadow-amber-500/15">
+          360°
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">
+              Multi-Tile 360° Visualizer &amp; QR Studio
+            </h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              GitHub Pages Ready
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">
+            600×1200mm Slabs • Dynamic Texture &amp; Custom Upload Visualizer
+          </p>
+        </div>
+      </div>
+
+      <!-- Quick Action Controls -->
+      <div class="flex items-center gap-2">
+        <button
+          id="btn-auto-rotate"
+          type="button"
+          class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5"
+          title="Toggle automatic rotation"
+        >
+          <span id="auto-rotate-dot" class="w-2 h-2 rounded-full bg-sky-400"></span>
+          <span id="auto-rotate-label">Auto-Pan: Off</span>
+        </button>
+
+        <button
+          id="btn-fullscreen"
+          type="button"
+          class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5"
+          title="Toggle Fullscreen"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+          </svg>
+          <span class="hidden sm:inline">Fullscreen</span>
+        </button>
+
+        <button
+          id="btn-scroll-qr"
+          type="button"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 transition shadow-md shadow-amber-400/15 flex items-center gap-1.5"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 3h3m4 0h-1m-6 4h7m-3-4v4" />
+          </svg>
+          <span>Get QR Code</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Layout -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Primary 360° Visualizer Section -->
+    <section class="lg:col-span-7 flex flex-col gap-4">
+
+      <!-- 360° Viewport Container -->
+      <div id="pano-card" class="relative rounded-2xl overflow-hidden border border-slate-800 bg-slate-900 shadow-2xl">
+        <div
+          id="pano-viewport"
+          class="relative w-full h-[360px] sm:h-[460px] lg:h-[500px] overflow-hidden"
+          role="region"
+          aria-label="Interactive 360 degree tile viewer"
+        >
+          <canvas id="room-canvas" class="w-full h-full block"></canvas>
+
+          <!-- Top Viewport HUD -->
+          <div class="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-10">
+            <div class="px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-md border border-white/10 text-xs flex items-center gap-2">
+              <span class="font-semibold text-amber-300" id="hud-yaw">0°</span>
+              <span class="text-slate-500">|</span>
+              <span class="text-slate-200 font-medium" id="hud-zone">Living Area</span>
+            </div>
+
+            <div class="px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-md border border-white/10 text-xs text-slate-300 flex items-center gap-1.5">
+              <span>Drag / Touch 360°</span>
+              <span class="text-slate-500">•</span>
+              <span class="text-amber-300 font-medium" id="hud-tile-mode">Walls &amp; Floor</span>
+            </div>
+          </div>
+
+          <!-- Bottom Viewport HUD Controls -->
+          <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between z-10 pointer-events-none">
+            <button
+              id="btn-pan-left"
+              type="button"
+              class="pointer-events-auto p-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 text-white border border-white/15 backdrop-blur-md transition shadow-lg"
+              aria-label="Rotate left 45 degrees"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+
+            <div class="px-3 py-1 rounded-full bg-slate-950/70 backdrop-blur-md border border-white/10 text-[11px] text-slate-300" id="hud-active-tile-desc">
+              Active: Onyx Vanilla Grey
+            </div>
+
+            <button
+              id="btn-pan-right"
+              type="button"
+              class="pointer-events-auto p-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 text-white border border-white/15 backdrop-blur-md transition shadow-lg"
+              aria-label="Rotate right 45 degrees"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tile Application Surface Mode & View Angle Presets -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+        <!-- Surface Target Selector -->
+        <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-white">Surface Application</h2>
+            <span class="text-[11px] text-amber-300 font-medium">Placement</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2" role="group" aria-label="Surface application target">
+            <button
+              type="button"
+              data-surface-target="both"
+              class="surface-target-btn p-2.5 rounded-xl border text-left transition flex flex-col gap-0.5 bg-amber-400/15 border-amber-400"
+            >
+              <span class="text-xs font-bold text-amber-300">Walls &amp; Floor</span>
+              <span class="text-[10px] text-slate-300">Full Room</span>
+            </button>
+
+            <button
+              type="button"
+              data-surface-target="walls"
+              class="surface-target-btn p-2.5 rounded-xl border text-left transition flex flex-col gap-0.5 bg-slate-800/70 border-slate-700 hover:border-amber-400/60"
+            >
+              <span class="text-xs font-bold text-white">Walls Only</span>
+              <span class="text-[10px] text-slate-400">Vertical Cladding</span>
+            </button>
+
+            <button
+              type="button"
+              data-surface-target="floor"
+              class="surface-target-btn p-2.5 rounded-xl border text-left transition flex flex-col gap-0.5 bg-slate-800/70 border-slate-700 hover:border-amber-400/60"
+            >
+              <span class="text-xs font-bold text-white">Floor Only</span>
+              <span class="text-[10px] text-slate-400">Flooring</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Camera Perspective Presets -->
+        <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-white">Room View Angle</h2>
+            <span class="text-[11px] text-slate-400">360° Presets</span>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5" role="group" aria-label="Room view perspectives">
+            <button
+              type="button"
+              data-perspective="living"
+              class="persp-btn p-2 rounded-xl border text-center transition flex flex-col items-center justify-center gap-0.5 bg-sky-500/15 border-sky-400"
+            >
+              <span class="text-xs font-bold text-sky-300">Center</span>
+              <span class="text-[9px] text-slate-300">0°</span>
+            </button>
+
+            <button
+              type="button"
+              data-perspective="wallfocus"
+              class="persp-btn p-2 rounded-xl border text-center transition flex flex-col items-center justify-center gap-0.5 bg-slate-800/70 border-slate-700 hover:border-sky-400/60"
+            >
+              <span class="text-xs font-bold text-white">Wall</span>
+              <span class="text-[9px] text-slate-400">90°</span>
+            </button>
+
+            <button
+              type="button"
+              data-perspective="flooroverhead"
+              class="persp-btn p-2 rounded-xl border text-center transition flex flex-col items-center justify-center gap-0.5 bg-slate-800/70 border-slate-700 hover:border-sky-400/60"
+            >
+              <span class="text-xs font-bold text-white">Overhead</span>
+              <span class="text-[9px] text-slate-400">Low Horizon</span>
+            </button>
+
+            <button
+              type="button"
+              data-perspective="wide360"
+              class="persp-btn p-2 rounded-xl border text-center transition flex flex-col items-center justify-center gap-0.5 bg-slate-800/70 border-slate-700 hover:border-sky-400/60"
+            >
+              <span class="text-xs font-bold text-white">Wide</span>
+              <span class="text-[9px] text-slate-400">225°</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tile Catalog Selector & Custom Upload Box -->
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-sm font-bold text-white">Tile Catalog &amp; Custom Texture Upload</h2>
+            <p class="text-xs text-slate-400">Select pre-loaded tiles or upload your own marble image file</p>
+          </div>
+
+          <label
+            for="upload-tile-file"
+            class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs transition cursor-pointer flex items-center gap-1.5 shadow-md shadow-amber-400/10"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>+ Upload Custom Tile</span>
+            <input id="upload-tile-file" type="file" accept="image/*" class="hidden" />
+          </label>
+        </div>
+
+        <!-- Dynamic Grid of Tiles -->
+        <div id="tile-catalog-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <!-- Catalog items populated via JS -->
+        </div>
+      </div>
+
+      <!-- Embedded Instructions for Hardcoding Tiles into Code -->
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 text-xs text-slate-300 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+          <span class="font-bold text-white text-xs flex items-center gap-2">
+            <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+            </svg>
+            How to Permanently Add New Tiles into the Code (`tileCatalog` Array)
+          </span>
+          <span class="text-[10px] text-slate-400">Developer Guide</span>
+        </div>
+        <p class="text-slate-400 leading-relaxed">
+          To make new tiles available permanently in your hosted GitHub repository catalog, open your <code class="bg-slate-950 px-1.5 py-0.5 rounded text-amber-300 font-mono">index.html</code> file and add entries to the JavaScript <code class="bg-slate-950 px-1.5 py-0.5 rounded text-sky-300 font-mono">tileCatalog</code> array:
+        </p>
+        <pre class="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-amber-200/90 font-mono overflow-x-auto"><code>const tileCatalog = [
+  {
+    id: "onyx-vanilla-grey",
+    name: "ONYX VANILA GREY",
+    size: "600x1200mm",
+    finish: "Glossy Finish",
+    random: "Random-05",
+    type: "onyx"
+  },
+  // Add your own custom tile like this:
+  {
+    id: "royal-calacatta",
+    name: "ROYAL CALACATTA GOLD",
+    size: "600x1200mm",
+    finish: "Polished Glossy",
+    random: "Random-04",
+    imageUrl: "https://your-domain.com/tiles/calacatta.jpg" // Or local image relative path
+  }
+];</code></pre>
+      </div>
+
+    </section>
+
+    <!-- Right Panel: GitHub Pages URL & Scannable QR Code Studio -->
+    <aside id="qr-panel" class="lg:col-span-5 flex flex-col gap-4">
+
+      <!-- QR Generator Box -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 shadow-xl flex flex-col items-center text-center gap-4">
+        
+        <div class="w-full flex items-center justify-between border-b border-slate-800 pb-3">
+          <div class="text-left">
+            <h2 class="text-sm font-bold text-white">GitHub Pages &amp; QR Link Generator</h2>
+            <p class="text-xs text-slate-400">Generates unique 360° QR code per tile configuration</p>
+          </div>
+          <span class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-amber-400/15 text-amber-300 border border-amber-400/30">
+            Scan Ready
+          </span>
+        </div>
+
+        <!-- Hosted URL Input Box -->
+        <div class="w-full text-left space-y-1.5">
+          <label for="custom-url-input" class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+            <span>Your Hosted Web Page / GitHub Link:</span>
+            <span class="text-[10px] text-amber-400 font-normal">Syncs active tile state</span>
+          </label>
+          <input
+            id="custom-url-input"
+            type="url"
+            placeholder="https://yourusername.github.io/360-room/"
+            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400 transition font-mono"
+          />
+        </div>
+
+        <!-- Canvas for Dynamic QR Code -->
+        <div class="p-4 rounded-2xl bg-white shadow-inner flex flex-col items-center justify-center">
+          <canvas id="qr-canvas" width="224" height="224" class="w-48 h-48 sm:w-56 sm:h-56 block"></canvas>
+          <span class="mt-2 text-[10px] font-bold tracking-wider uppercase text-slate-800">
+            SCAN FOR VIRTUAL 360° ROOM
+          </span>
+        </div>
+
+        <!-- Encoded Target URL & Active State Summary -->
+        <div class="w-full rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-left space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-400">Selected Tile:</span>
+            <span id="qr-meta-tile-name" class="font-semibold text-amber-300 truncate max-w-[170px]">ONYX VANILA GREY</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-400">Surface Mode:</span>
+            <span id="qr-meta-surface" class="font-semibold text-emerald-300">Walls &amp; Floor</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-400">Selected Angle:</span>
+            <span id="qr-meta-angle" class="font-semibold text-sky-300">Center (0°)</span>
+          </div>
+          <div class="pt-1.5 border-t border-slate-800/80">
+            <p class="text-[10px] text-slate-400 mb-0.5">Scannable QR URL Target:</p>
+            <p id="qr-url-preview" class="text-[11px] text-amber-300/90 break-all font-mono leading-tight"></p>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="w-full grid grid-cols-2 gap-2.5">
+          <button
+            id="btn-download-qr"
+            type="button"
+            class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 transition flex items-center justify-center gap-1.5 shadow-md shadow-amber-400/10"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+            </svg>
+            <span>Download QR PNG</span>
+          </button>
+
+          <button
+            id="btn-copy-link"
+            type="button"
+            class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition flex items-center justify-center gap-1.5"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            <span id="copy-link-label">Copy Target Link</span>
+          </button>
+        </div>
+
+        <!-- Status Toast Banner -->
+        <div id="status-banner" class="hidden w-full px-3 py-2 rounded-xl text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"></div>
+      </div>
+
+      <!-- Step-by-Step GitHub Pages Hosting Guide -->
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 text-xs text-slate-300 space-y-3">
+        <div class="flex items-center gap-2 text-white font-bold text-sm border-b border-slate-800 pb-2">
+          <svg class="w-4 h-4 text-amber-400" fill="currentColor" viewBox="0 0 24 24">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+          </svg>
+          <span>How to host this on GitHub Pages (Free)</span>
+        </div>
+
+        <ol class="list-decimal list-inside space-y-1.5 text-slate-300 leading-relaxed">
+          <li>Save/download this page as <code class="bg-slate-950 px-1 py-0.5 rounded text-amber-300 font-mono">index.html</code>.</li>
+          <li>Log into <strong class="text-white">GitHub.com</strong> and create a new public repository (e.g., <code class="bg-slate-950 px-1 py-0.5 rounded text-sky-300 font-mono">360-tiles</code>).</li>
+          <li>Upload your <code class="bg-slate-950 px-1 py-0.5 rounded text-amber-300 font-mono">index.html</code> file to the repository.</li>
+          <li>Go to <strong class="text-white">Settings &rarr; Pages</strong> in your GitHub repository and select <code class="bg-slate-950 px-1 py-0.5 rounded text-slate-200 font-mono">main branch</code> as the source.</li>
+          <li>Copy your live link (<code class="bg-slate-950 px-1 py-0.5 rounded text-amber-300 font-mono">https://username.github.io/360-tiles/</code>), paste it in the box above, and download your scannable QR code!</li>
+        </ol>
+      </div>
+
+    </aside>
+  </main>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. CATALOG DEFINITION & MARBLE TEXTURE GENERATOR ENGINE
+     * =========================================================================
+     */
+    const tileCatalog = [
+      {
+        id: "onyx-vanilla-grey",
+        name: "ONYX VANILA GREY",
+        size: "600x1200mm",
+        finish: "Glossy Finish",
+        random: "Random-05",
+        type: "onyx"
+      },
+      {
+        id: "lesy-grey-gold",
+        name: "LESY GREY GOLD",
+        size: "600x1200mm",
+        finish: "Glossy Finish",
+        random: "Random-04",
+        type: "lesy"
+      },
+      {
+        id: "newton-aqua",
+        name: "NEWTON AQUA",
+        size: "600x1200mm",
+        finish: "Glossy Finish",
+        random: "Random-04",
+        type: "newton"
+      }
+    ];
+
+    const MarbleGenerator = (() => {
+      const cache = {};
+
+      function createRng(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function getSlabCanvas(tileObj, variantIdx = 0) {
+        const key = `${tileObj.id}_${variantIdx % 4}`;
+        if (cache[key]) return cache[key];
+
+        const w = 240;
+        const h = 480;
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+
+        // Custom uploaded image texture rendering
+        if (tileObj.customImage) {
+          ctx.drawImage(tileObj.customImage, 0, 0, w, h);
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(0.75, 0.75, w - 1.5, h - 1.5);
+          cache[key] = canvas;
+          return canvas;
+        }
+
+        const type = tileObj.type || "onyx";
+        const rng = createRng(type === "lesy" ? 1040 + variantIdx * 97 : type === "newton" ? 2080 + variantIdx * 131 : 3120 + variantIdx * 83);
+
+        // Polished marble base gradient
+        const baseGrad = ctx.createLinearGradient(0, 0, w, h);
+        if (type === "onyx") {
+          baseGrad.addColorStop(0, "#fcfcfb");
+          baseGrad.addColorStop(0.5, "#f6f5f1");
+          baseGrad.addColorStop(1, "#eeebe3");
+        } else if (type === "lesy") {
+          baseGrad.addColorStop(0, "#fbfaf7");
+          baseGrad.addColorStop(0.5, "#f4f2ec");
+          baseGrad.addColorStop(1, "#ece9e0");
+        } else {
+          baseGrad.addColorStop(0, "#fafcfe");
+          baseGrad.addColorStop(0.5, "#f0f7f9");
+          baseGrad.addColorStop(1, "#e6f0f4");
+        }
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Soft vein clouds
+        for (let i = 0; i < 7; i++) {
+          const cx = rng() * w;
+          const cy = rng() * h;
+          const rx = 55 + rng() * 95;
+          const ry = 65 + rng() * 120;
+          const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, Math.max(rx, ry));
+
+          if (type === "onyx") {
+            grad.addColorStop(0, "rgba(215, 218, 222, 0.45)");
+            grad.addColorStop(0.6, "rgba(235, 237, 240, 0.2)");
+            grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+          } else if (type === "lesy") {
+            grad.addColorStop(0, "rgba(120, 126, 134, 0.28)");
+            grad.addColorStop(0.6, "rgba(155, 160, 166, 0.12)");
+            grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+          } else {
+            grad.addColorStop(0, "rgba(18, 124, 158, 0.34)");
+            grad.addColorStop(0.55, "rgba(56, 168, 196, 0.16)");
+            grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+          }
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((rng() - 0.5) * 0.9);
+          ctx.scale(1, ry / rx);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, rx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Secondary subtle veins
+        for (let v = 0; v < 5; v++) {
+          ctx.beginPath();
+          let x = rng() * w;
+          let y = 0;
+          ctx.moveTo(x, y);
+          const steps = 10;
+          for (let s = 1; s <= steps; s++) {
+            y = (h / steps) * s;
+            x += (rng() - 0.5) * 58;
+            ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = type === "onyx" ? "rgba(180, 186, 194, 0.35)" : type === "lesy" ? "rgba(95, 102, 112, 0.24)" : "rgba(22, 96, 124, 0.22)";
+          ctx.lineWidth = 1.2 + rng() * 2;
+          ctx.stroke();
+        }
+
+        // Rich metallic gold veins (or soft grey for Onyx Vanilla)
+        const veinCount = type === "onyx" ? 3 : type === "lesy" ? 4 : 3;
+        for (let g = 0; g < veinCount; g++) {
+          ctx.save();
+          ctx.beginPath();
+          let gx = rng() * w;
+          let gy = rng() * h * 0.2;
+          ctx.moveTo(gx, gy);
+
+          const segments = 9;
+          for (let s = 1; s <= segments; s++) {
+            gy += (h / segments) * (0.85 + rng() * 0.35);
+            gx += (rng() - 0.48) * 68;
+            ctx.lineTo(gx, gy);
+          }
+
+          const veinGrad = ctx.createLinearGradient(0, 0, w, h);
+          if (type === "onyx") {
+            veinGrad.addColorStop(0, "#d8dede");
+            veinGrad.addColorStop(0.5, "#c4cdcd");
+            veinGrad.addColorStop(1, "#b0babc");
+          } else {
+            veinGrad.addColorStop(0, "#d4a024");
+            veinGrad.addColorStop(0.5, "#f0c854");
+            veinGrad.addColorStop(1, "#b47f12");
+          }
+
+          ctx.strokeStyle = veinGrad;
+          ctx.lineWidth = type === "onyx" ? 1.6 + rng() * 1.8 : 2.4 + rng() * 2.2;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 600x1200 grout boundary line
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(0.75, 0.75, w - 1.5, h - 1.5);
+
+        cache[key] = canvas;
+        return canvas;
+      }
+
+      return { getSlabCanvas };
+    })();
+
+    /**
+     * =========================================================================
+     * 2. PURE JARS/STANDALONE QR CODE GENERATOR (ECC L Byte Mode)
+     * =========================================================================
+     */
+    const QRCodeCanvas = (() => {
+      const EXP = new Uint8Array(512);
+      const LOG = new Uint8Array(256);
+      (() => {
+        let x = 1;
+        for (let i = 0; i < 255; i++) {
+          EXP[i] = x;
+          LOG[x] = i;
+          x <<= 1;
+          if (x & 0x100) x ^= 0x11d;
+        }
+        for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+      })();
+
+      function gfMul(a, b) {
+        if (a === 0 || b === 0) return 0;
+        return EXP[LOG[a] + LOG[b]];
+      }
+
+      function rsGeneratorPoly(ecLen) {
+        let poly = [1];
+        for (let i = 0; i < ecLen; i++) {
+          const next = new Array(poly.length + 1).fill(0);
+          const factor = EXP[i];
+          for (let j = 0; j < poly.length; j++) {
+            next[j] ^= poly[j];
+            next[j + 1] ^= gfMul(poly[j], factor);
+          }
+          poly = next;
+        }
+        return poly.slice(1);
+      }
+
+      function rsEncode(dataBytes, ecLen) {
+        const gen = rsGeneratorPoly(ecLen);
+        const ecc = new Array(ecLen).fill(0);
+        for (let i = 0; i < dataBytes.length; i++) {
+          const factor = dataBytes[i] ^ ecc[0];
+          ecc.shift();
+          ecc.push(0);
+          for (let j = 0; j < ecLen; j++) {
+            ecc[j] ^= gfMul(gen[j], factor);
+          }
+        }
+        return ecc;
+      }
+
+      const SPECS = [
+        [1, 21, 19, 7],
+        [2, 25, 34, 10],
+        [3, 29, 55, 15],
+        [4, 33, 80, 20]
+      ];
+
+      function pickSpec(byteLen) {
+        for (const spec of SPECS) {
+          const maxChars = Math.floor((spec[2] * 8 - 12) / 8);
+          if (byteLen <= maxChars) return spec;
+        }
+        return SPECS[SPECS.length - 1];
+      }
+
+      function buildMatrix(text) {
+        const encoder = new TextEncoder();
+        const bytes = Array.from(encoder.encode(text));
+        const [version, size, dataCap, ecLen] = pickSpec(bytes.length);
+        const maxChars = Math.floor((dataCap * 8 - 12) / 8);
+        const payload = bytes.slice(0, maxChars);
+
+        const bits = [];
+        const pushBits = (val, len) => {
+          for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+        };
+
+        pushBits(0b0100, 4);
+        pushBits(payload.length, 8);
+        for (const b of payload) pushBits(b, 8);
+
+        const totalBits = dataCap * 8;
+        const termLen = Math.min(4, totalBits - bits.length);
+        if (termLen > 0) pushBits(0, termLen);
+        while (bits.length % 8 !== 0) bits.push(0);
+
+        const padBytes = [0xec, 0x11];
+        let padIdx = 0;
+        while (bits.length < totalBits) {
+          pushBits(padBytes[padIdx % 2], 8);
+          padIdx++;
+        }
+
+        const dataCodewords = [];
+        for (let i = 0; i < bits.length; i += 8) {
+          let cw = 0;
+          for (let j = 0; j < 8; j++) cw = (cw << 1) | bits[i + j];
+          dataCodewords.push(cw);
+        }
+
+        const ecCodewords = rsEncode(dataCodewords, ecLen);
+        const allCodewords = dataCodewords.concat(ecCodewords);
+
+        const grid = Array.from({ length: size }, () => new Int8Array(size).fill(-1));
+        const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+
+        const setModule = (r, c, val) => {
+          if (r >= 0 && r < size && c >= 0 && c < size) {
+            grid[r][c] = val ? 1 : 0;
+            isFunc[r][c] = 1;
+          }
+        };
+
+        const drawFinder = (topR, leftC) => {
+          for (let r = -1; r <= 7; r++) {
+            for (let c = -1; c <= 7; c++) {
+              const rr = topR + r;
+              const cc = leftC + c;
+              if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+              const inOuter = r === 0 || r === 6 || c === 0 || c === 6;
+              const inInner = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+              setModule(rr, cc, inOuter || inInner);
+            }
+          }
+        };
+
+        drawFinder(0, 0);
+        drawFinder(0, size - 7);
+        drawFinder(size - 7, 0);
+
+        if (version >= 2) {
+          const ar = size - 7;
+          const ac = size - 7;
+          for (let r = -2; r <= 2; r++) {
+            for (let c = -2; c <= 2; c++) {
+              setModule(ar + r, ac + c, Math.abs(r) === 2 || Math.abs(c) === 2 || (r === 0 && c === 0));
+            }
+          }
+        }
+
+        for (let i = 8; i < size - 8; i++) {
+          setModule(6, i, i % 2 === 0);
+          setModule(i, 6, i % 2 === 0);
+        }
+
+        setModule(size - 8, 8, true);
+
+        for (let i = 0; i < 15; i++) {
+          if (i < 6) { isFunc[i][8] = 1; isFunc[8][size - 1 - i] = 1; }
+          else if (i <= 7) { isFunc[i === 6 ? 7 : 8][8] = 1; isFunc[8][size - 1 - i] = 1; }
+          else if (i === 8) { isFunc[8][7] = 1; isFunc[size - 15 + i][8] = 1; }
+          else { isFunc[8][14 - i] = 1; isFunc[size - 15 + i][8] = 1; }
+        }
+
+        let bitCursor = 0;
+        const totalDataBits = allCodewords.length * 8;
+        let dir = -1;
+
+        for (let col = size - 1; col >= 1; col -= 2) {
+          if (col === 6) col = 5;
+          let r = dir === -1 ? size - 1 : 0;
+          while (r >= 0 && r < size) {
+            for (let cOffset = 0; cOffset < 2; cOffset++) {
+              const cc = col - cOffset;
+              if (!isFunc[r][cc]) {
+                let bitVal = 0;
+                if (bitCursor < totalDataBits) {
+                  const cwIndex = bitCursor >> 3;
+                  const bitShift = 7 - (bitCursor & 7);
+                  bitVal = (allCodewords[cwIndex] >> bitShift) & 1;
+                  bitCursor++;
+                }
+                if ((r + cc) % 2 === 0) bitVal ^= 1;
+                grid[r][cc] = bitVal;
+              }
+            }
+            r += dir;
+          }
+          dir = -dir;
+        }
+
+        let fmt = (0b01000 << 10);
+        let rem = fmt;
+        for (let i = 14; i >= 10; i--) {
+          if (rem & (1 << i)) rem ^= (0x537 << (i - 10));
+        }
+        const maskedFmt = ((fmt | rem) ^ 0x5412) & 0x7fff;
+
+        for (let i = 0; i < 15; i++) {
+          const bit = (maskedFmt >> (14 - i)) & 1;
+          if (i < 6) grid[i][8] = bit;
+          else if (i === 6) grid[7][8] = bit;
+          else if (i === 7) grid[8][8] = bit;
+          else if (i === 8) grid[8][7] = bit;
+          else grid[8][14 - i] = bit;
+
+          if (i < 8) grid[8][size - 1 - i] = bit;
+          else grid[size - 15 + i][8] = bit;
+        }
+
+        return { grid, size };
+      }
+
+      function renderToCanvas(canvas, text) {
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        const { grid, size } = buildMatrix(text);
+        const quietZone = 4;
+        const totalModules = size + quietZone * 2;
+        const cellSize = canvas.width / totalModules;
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = "#0f172a";
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (grid[r][c] === 1) {
+              const x = (c + quietZone) * cellSize;
+              const y = (r + quietZone) * cellSize;
+              ctx.fillRect(x, y, Math.ceil(cellSize), Math.ceil(cellSize));
+            }
+          }
+        }
+      }
+
+      return { renderToCanvas };
+    })();
+
+    /**
+     * =========================================================================
+     * 3. APPLICATION STATE & 360° PANORAMIC RENDER LOOP
+     * =========================================================================
+     */
+    const state = {
+      selectedTileId: "onyx-vanilla-grey",
+      surfaceTarget: "both", // "both" | "walls" | "floor"
+      perspective: "living", // "living" | "wallfocus" | "flooroverhead" | "wide360"
+      yaw: 0,
+      autoPan: false,
+      isDragging: false,
+      lastX: 0
+    };
+
+    const viewportEl = document.getElementById("pano-viewport");
+    const canvasEl = document.getElementById("room-canvas");
+    const ctx = canvasEl.getContext("2d");
+    const customUrlInput = document.getElementById("custom-url-input");
+
+    function getActiveTileObj() {
+      return tileCatalog.find(t => t.id === state.selectedTileId) || tileCatalog[0];
+    }
+
+    function renderCatalogGrid() {
+      const gridContainer = document.getElementById("tile-catalog-grid");
+      gridContainer.innerHTML = "";
+
+      tileCatalog.forEach(tile => {
+        const isSelected = tile.id === state.selectedTileId;
+        const card = document.createElement("div");
+        card.className = `rounded-2xl border p-3 flex flex-col gap-2.5 transition cursor-pointer ${
+          isSelected
+            ? "bg-amber-400/10 border-amber-400 shadow-lg shadow-amber-400/5"
+            : "bg-slate-950/70 border-slate-800 hover:border-slate-700"
+        }`;
+
+        const topRow = document.createElement("div");
+        topRow.className = "flex items-center justify-between";
+        topRow.innerHTML = `
+          <span class="text-[10px] font-bold uppercase tracking-wider ${isSelected ? 'text-amber-400' : 'text-slate-400'}">${tile.random || 'CUSTOM'}</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">${tile.size || '600x1200'}</span>
+        `;
+
+        const swatchCanvas = document.createElement("canvas");
+        swatchCanvas.width = 160;
+        swatchCanvas.height = 90;
+        swatchCanvas.className = "w-full h-20 rounded-xl object-cover border border-white/10 shadow-inner";
+        const sCtx = swatchCanvas.getContext("2d");
+        const slab = MarbleGenerator.getSlabCanvas(tile, 0);
+        sCtx.drawImage(slab, 0, 0, swatchCanvas.width, swatchCanvas.height);
+
+        const infoBox = document.createElement("div");
+        infoBox.className = "min-w-0";
+        infoBox.innerHTML = `
+          <h3 class="text-xs font-bold text-white truncate">${tile.name}</h3>
+          <p class="text-[10px] text-slate-400">${tile.finish || 'Glossy Finish'}</p>
+        `;
+
+        card.appendChild(topRow);
+        card.appendChild(swatchCanvas);
+        card.appendChild(infoBox);
+
+        card.addEventListener("click", () => {
+          state.selectedTileId = tile.id;
+          renderCatalogGrid();
+          draw360Room();
+          syncUIAndQR();
+        });
+
+        gridContainer.appendChild(card);
+      });
+    }
+
+    function resizeCanvas() {
+      const rect = viewportEl.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvasEl.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvasEl.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw360Room();
+    }
+
+    function drawTiledSurface(ctx, x, y, w, h, tileObj, scale = 1, offsetX = 0) {
+      if (w <= 0 || h <= 0) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+
+      const slabH = Math.max(48, 128 * scale);
+      const slabW = slabH * 0.5;
+
+      const startCol = Math.floor(offsetX / slabW) - 1;
+      const endCol = Math.ceil((offsetX + w) / slabW) + 1;
+      const startRow = 0;
+      const endRow = Math.ceil(h / slabH) + 1;
+
+      for (let r = startRow; r <= endRow; r++) {
+        for (let c = startCol; c <= endCol; c++) {
+          const variant = Math.abs((r * 3 + c * 5) % 4);
+          const slab = MarbleGenerator.getSlabCanvas(tileObj, variant);
+          const dx = x + c * slabW - offsetX;
+          const dy = y + r * slabH;
+          ctx.drawImage(slab, dx, dy, slabW + 0.5, slabH + 0.5);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function draw360Room() {
+      const rect = viewportEl.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      if (w <= 0 || h <= 0) return;
+
+      const normYaw = ((state.yaw % 360) + 360) % 360;
+      const panShift = ((normYaw / 360) - 0.5) * w * 1.4;
+      const activeTile = getActiveTileObj();
+      const fallbackTile = tileCatalog[0]; // Onyx Vanilla Grey as standard baseline for secondary surfaces
+
+      const wallTile = (state.surfaceTarget === "both" || state.surfaceTarget === "walls") ? activeTile : fallbackTile;
+      const floorTile = (state.surfaceTarget === "both" || state.surfaceTarget === "floor") ? activeTile : fallbackTile;
+
+      let horizonRatio = 0.62;
+      if (state.perspective === "flooroverhead") horizonRatio = 0.48;
+      const horizonY = h * horizonRatio;
+      const centerX = w * 0.5 - panShift;
+      const backWallHalfW = w * 0.24;
+
+      // 1. Ceiling
+      const ceilGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+      ceilGrad.addColorStop(0, "#e2e8f0");
+      ceilGrad.addColorStop(1, "#f8fafc");
+      ctx.fillStyle = ceilGrad;
+      ctx.fillRect(0, 0, w, horizonY);
+
+      // 2. Left Wall
+      drawTiledSurface(ctx, 0, horizonY * 0.14, Math.max(0, centerX - backWallHalfW), horizonY - horizonY * 0.14, wallTile, 0.92, panShift * 0.45);
+
+      // 3. Right Wall
+      const rightWallX = centerX + backWallHalfW;
+      drawTiledSurface(ctx, rightWallX, horizonY * 0.14, Math.max(0, w - rightWallX), horizonY - horizonY * 0.14, wallTile, 0.92, panShift * 0.45);
+
+      // 4. Center Wall
+      const centerWallX = centerX - backWallHalfW;
+      const centerWallW = backWallHalfW * 2;
+      drawTiledSurface(ctx, centerWallX, horizonY * 0.14, centerWallW, horizonY - horizonY * 0.14, wallTile, 0.85, panShift * 0.25);
+
+      // Wall division lines
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.25)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(centerWallX, horizonY * 0.14); ctx.lineTo(centerWallX, horizonY);
+      ctx.moveTo(rightWallX, horizonY * 0.14); ctx.lineTo(rightWallX, horizonY);
+      ctx.moveTo(0, horizonY); ctx.lineTo(w, horizonY);
+      ctx.stroke();
+
+      // 5. Floor Slabs (600x1200mm perspective)
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, h); ctx.lineTo(w, h); ctx.lineTo(w, horizonY); ctx.lineTo(0, horizonY);
+      ctx.closePath();
+      ctx.clip();
+
+      ctx.fillStyle = "#f1f5f9";
+      ctx.fillRect(0, horizonY, w, h - horizonY);
+
+      const rows = 9;
+      for (let r = 0; r < rows; r++) {
+        const t0 = Math.pow(r / rows, 1.55);
+        const t1 = Math.pow((r + 1) / rows, 1.55);
+        const y0 = horizonY + t0 * (h - horizonY);
+        const y1 = horizonY + t1 * (h - horizonY);
+        const rowH = Math.max(2, y1 - y0);
+
+        const perspScale = 0.55 + t1 * 1.15;
+        const cols = 10;
+        const slabW = (w / cols) * perspScale;
+        const startCol = -3;
+        const endCol = cols + 3;
+
+        for (let c = startCol; c <= endCol; c++) {
+          const variant = Math.abs((r * 2 + c * 3) % 4);
+          const slab = MarbleGenerator.getSlabCanvas(floorTile, variant);
+          const xPos = centerX - (w * 0.5) * perspScale + c * slabW + (panShift * 0.65);
+          ctx.drawImage(slab, xPos, y0, slabW + 0.6, rowH + 0.6);
+          ctx.strokeStyle = "rgba(100, 116, 139, 0.22)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(xPos, y0, slabW, rowH);
+        }
+      }
+
+      // Glossy sheen overlay
+      const floorSheen = ctx.createLinearGradient(0, horizonY, 0, h);
+      floorSheen.addColorStop(0, "rgba(255, 255, 255, 0.28)");
+      floorSheen.addColorStop(0.5, "rgba(255, 255, 255, 0.06)");
+      floorSheen.addColorStop(1, "rgba(255, 255, 255, 0.18)");
+      ctx.fillStyle = floorSheen;
+      ctx.fillRect(0, horizonY, w, h - horizonY);
+
+      ctx.restore();
+
+      // Table Prop
+      const propX = centerX;
+      const propY = horizonY + (h - horizonY) * 0.26;
+      const tableW = Math.min(w * 0.34, 240);
+      const tableH = Math.max(12, h * 0.032);
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.16)";
+      ctx.beginPath();
+      ctx.ellipse(propX, propY + tableH + 14, tableW * 0.48, tableH * 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#d4af37";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(propX - tableW * 0.5, propY, tableW, tableH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // HUD Updates
+      document.getElementById("hud-yaw").textContent = `${Math.round(normYaw)}°`;
+      document.getElementById("hud-tile-mode").textContent = state.surfaceTarget === "both" ? "Walls & Floor" : state.surfaceTarget === "walls" ? "Walls Only" : "Floor Only";
+      document.getElementById("hud-active-tile-desc").textContent = `Active: ${activeTile.name}`;
+
+      let zoneName = "Living Area";
+      if (normYaw >= 75 && normYaw < 165) zoneName = "Wall Focus Zone";
+      else if (normYaw >= 165 && normYaw < 255) zoneName = "Floor Overhead";
+      else if (normYaw >= 255) zoneName = "Wide Panorama";
+      document.getElementById("hud-zone").textContent = zoneName;
+    }
+
+    /**
+     * =========================================================================
+     * 4. GITHUB TARGET URL & DYNAMIC QR GENERATOR
+     * =========================================================================
+     */
+    function buildTargetUrl() {
+      let userUrl = customUrlInput.value.trim();
+      if (!userUrl) {
+        const base = window.location.href.split("#")[0].split("?")[0];
+        userUrl = base.startsWith("http") ? base : "https://yourusername.github.io/360-tiles/";
+      }
+      
+      const normYaw = Math.round(((state.yaw % 360) + 360) % 360);
+      const hasQuery = userUrl.includes("?");
+      const joinChar = hasQuery ? "&" : "?";
+      return `${userUrl}${joinChar}tile=${state.selectedTileId}&surface=${state.surfaceTarget}&p=${state.perspective}&y=${normYaw}`;
+    }
+
+    function syncUIAndQR() {
+      const activeTile = getActiveTileObj();
+      const surfaceLabels = { both: "Walls & Floor", walls: "Walls Only", floor: "Floor Only" };
+      const perspLabels = { living: "Center (0°)", wallfocus: "Wall (90°)", flooroverhead: "Overhead", wide360: "Wide (225°)" };
+      const normYaw = Math.round(((state.yaw % 360) + 360) % 360);
+
+      document.querySelectorAll(".surface-target-btn").forEach((btn) => {
+        const active = btn.dataset.surfaceTarget === state.surfaceTarget;
+        btn.className = active
+          ? "surface-target-btn p-2.5 rounded-xl border text-left transition flex flex-col gap-0.5 bg-amber-400/15 border-amber-400"
+          : "surface-target-btn p-2.5 rounded-xl border text-left transition flex flex-col gap-0.5 bg-slate-800/70 border-slate-700 hover:border-amber-400/60";
+      });
+
+      document.querySelectorAll(".persp-btn").forEach((btn) => {
+        const active = btn.dataset.perspective === state.perspective;
+        btn.className = active
+          ? "persp-btn p-2 rounded-xl border text-center transition flex flex-col items-center justify-center gap-0.5 bg-sky-500/15 border-sky-400"
+          : "persp-btn p-2 rounded-xl border text-center transition flex flex-col items-center justify-center gap-0.5 bg-slate-800/70 border-slate-700 hover:border-sky-400/60";
+      });
+
+      const targetUrl = buildTargetUrl();
+      document.getElementById("qr-meta-tile-name").textContent = activeTile.name;
+      document.getElementById("qr-meta-surface").textContent = surfaceLabels[state.surfaceTarget];
+      document.getElementById("qr-meta-angle").textContent = `${perspLabels[state.perspective]} (${normYaw}°)`;
+      document.getElementById("qr-url-preview").textContent = targetUrl;
+
+      const qrCanvas = document.getElementById("qr-canvas");
+      QRCodeCanvas.renderToCanvas(qrCanvas, targetUrl);
+    }
+
+    function showStatus(msg) {
+      const banner = document.getElementById("status-banner");
+      banner.textContent = msg;
+      banner.classList.remove("hidden");
+      clearTimeout(showStatus._timer);
+      showStatus._timer = setTimeout(() => { banner.classList.add("hidden"); }, 3200);
+    }
+
+    function applyQueryParams() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const tile = params.get("tile");
+        const surface = params.get("surface");
+        const p = params.get("p");
+        const y = Number(params.get("y"));
+
+        if (tile && tileCatalog.some(t => t.id === tile)) state.selectedTileId = tile;
+        if (["both", "walls", "floor"].includes(surface)) state.surfaceTarget = surface;
+        if (["living", "wallfocus", "flooroverhead", "wide360"].includes(p)) state.perspective = p;
+        if (!Number.isNaN(y)) state.yaw = y;
+      } catch (err) {}
+    }
+
+    /**
+     * =========================================================================
+     * 5. EVENT LISTENERS & USER CONTROLS
+     * =========================================================================
+     */
+    function startDrag(clientX) {
+      state.isDragging = true;
+      state.lastX = clientX;
+      viewportEl.classList.add("dragging");
+    }
+
+    function moveDrag(clientX) {
+      if (!state.isDragging) return;
+      const dx = clientX - state.lastX;
+      state.lastX = clientX;
+      state.yaw -= dx * 0.45;
+      draw360Room();
+      syncUIAndQR();
+    }
+
+    function endDrag() {
+      if (!state.isDragging) return;
+      state.isDragging = false;
+      viewportEl.classList.remove("dragging");
+    }
+
+    viewportEl.addEventListener("mousedown", (e) => startDrag(e.clientX));
+    window.addEventListener("mousemove", (e) => moveDrag(e.clientX));
+    window.addEventListener("mouseup", endDrag);
+
+    viewportEl.addEventListener("touchstart", (e) => {
+      if (e.touches.length > 0) startDrag(e.touches[0].clientX);
+    }, { passive: true });
+
+    viewportEl.addEventListener("touchmove", (e) => {
+      if (e.touches.length > 0) moveDrag(e.touches[0].clientX);
+    }, { passive: true });
+
+    viewportEl.addEventListener("touchend", endDrag);
+
+    document.getElementById("btn-pan-left").addEventListener("click", () => {
+      state.yaw -= 45; draw360Room(); syncUIAndQR();
+    });
+
+    document.getElementById("btn-pan-right").addEventListener("click", () => {
+      state.yaw += 45; draw360Room(); syncUIAndQR();
+    });
+
+    document.querySelectorAll(".surface-target-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.surfaceTarget = btn.dataset.surfaceTarget;
+        draw360Room(); syncUIAndQR();
+      });
+    });
+
+    document.querySelectorAll(".persp-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.perspective = btn.dataset.perspective;
+        if (state.perspective === "living") state.yaw = 0;
+        else if (state.perspective === "wallfocus") state.yaw = 90;
+        else if (state.perspective === "flooroverhead") state.yaw = 180;
+        else if (state.perspective === "wide360") state.yaw = 225;
+        draw360Room(); syncUIAndQR();
+      });
+    });
+
+    // Custom File Upload Listener
+    document.getElementById("upload-tile-file").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          const customId = `custom-tile-${Date.now()}`;
+          const newTile = {
+            id: customId,
+            name: file.name.replace(/\.[^/.]+$/, "").toUpperCase(),
+            size: "600x1200mm",
+            finish: "Custom Uploaded",
+            random: "User-Tile",
+            customImage: img
+          };
+          tileCatalog.unshift(newTile);
+          state.selectedTileId = customId;
+          renderCatalogGrid();
+          draw360Room();
+          syncUIAndQR();
+          showStatus("Custom tile image added & applied!");
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    customUrlInput.addEventListener("input", syncUIAndQR);
+
+    document.getElementById("btn-auto-rotate").addEventListener("click", () => {
+      state.autoPan = !state.autoPan;
+      const dot = document.getElementById("auto-rotate-dot");
+      const label = document.getElementById("auto-rotate-label");
+      if (state.autoPan) {
+        dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
+        label.textContent = "Auto-Pan: On";
+      } else {
+        dot.className = "w-2 h-2 rounded-full bg-sky-400";
+        label.textContent = "Auto-Pan: Off";
+      }
+    });
+
+    document.getElementById("btn-fullscreen").addEventListener("click", () => {
+      const card = document.getElementById("pano-card");
+      if (!document.fullscreenElement) {
+        card.requestFullscreen ? card.requestFullscreen() : card.webkitRequestFullscreen?.();
+      } else {
+        document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen?.();
+      }
+    });
+
+    document.getElementById("btn-scroll-qr").addEventListener("click", () => {
+      document.getElementById("qr-panel").scrollIntoView({ behavior: "smooth" });
+    });
+
+    document.getElementById("btn-download-qr").addEventListener("click", () => {
+      try {
+        const qrCanvas = document.getElementById("qr-canvas");
+        const link = document.createElement("a");
+        const normYaw = Math.round(((state.yaw % 360) + 360) % 360);
+        link.download = `360-room-qr-${state.selectedTileId}-${normYaw}deg.png`;
+        link.href = qrCanvas.toDataURL("image/png");
+        link.click();
+        showStatus("Scannable QR PNG downloaded!");
+      } catch (err) {
+        showStatus("Unable to export QR image.");
+      }
+    });
+
+    document.getElementById("btn-copy-link").addEventListener("click", () => {
+      const url = buildTargetUrl();
+      const input = document.createElement("textarea");
+      input.value = url;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      input.select();
+      try {
+        document.execCommand("copy");
+        showStatus("Target 360° URL copied to clipboard!");
+      } catch (err) {
+        showStatus("Select URL to copy manually.");
+      }
+      document.body.removeChild(input);
+    });
+
+    let lastFrameTime = performance.now();
+    let qrSyncCounter = 0;
+
+    function animateLoop(now) {
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      if (state.autoPan && !state.isDragging) {
+        state.yaw = (state.yaw + dt * 16) % 360;
+        draw360Room();
+        qrSyncCounter++;
+        if (qrSyncCounter % 18 === 0) syncUIAndQR();
+      }
+
+      requestAnimationFrame(animateLoop);
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+
+    window.onload = function () {
+      applyQueryParams();
+      renderCatalogGrid();
+      resizeCanvas();
+      syncUIAndQR();
+      requestAnimationFrame(animateLoop);
+    };
+  </script>
+</body>
+</html>
